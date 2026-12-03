@@ -1024,7 +1024,7 @@ function openColoring(id) {
     if (BIG) clPaper(true);                 // 큰 그림 모드는 처음부터 도화지를 크게
     $('clMeta').innerText = '색을 고르고 그림을 콕 눌러 칠해 보세요. 칠한 색이 그대로 노래가 돼요.';
   };
-  img.onerror = () => { $('clMeta').innerText = '그림을 불러오지 못했어요.'; };
+  img.onerror = () => { if (a.alt && img.src.indexOf(a.alt) < 0) { img.src = a.alt; return; } $('clMeta').innerText = '그림을 불러오지 못했어요.'; };
   img.src = a.src;
 }
 let CL_IMG = null;
@@ -1165,12 +1165,14 @@ async function loadList() {
   try { const ex = await (await fetch(SRC + 'exhibitions.json', { cache: 'no-store' })).json(); if (ex.lobby && ex.lobby.length) lobby = ex.lobby; } catch (e) {}
   const want = Q.get('art');
   const ids = want && !lobby.includes(want) ? [want, ...lobby] : lobby;
+  // 📶 제목은 휴대폰에 저장된 썸네일 목록(갤러리)에서 먼저 → 인터넷 없이도 돼요
+  const TT = {}; try { ((await (await fetch('/gallery2026/thumbs/index.json')).json()).works || []).forEach(w => { TT[w.id] = w.title; }); } catch (e) {}
   ART = await Promise.all(ids.map(async id => {
-    let title = '작품 ' + id;
-    try { title = (await (await fetch(SRC + `artworks/${id}/note.json`)).json()).title || title; } catch (e) {}
-    return { id, title, src: SRC + `artworks/${id}/image.jpg` };
+    let title = TT[id] || '작품 ' + id;
+    if (!TT[id]) try { title = (await (await fetch(SRC + `artworks/${id}/note.json`)).json()).title || title; } catch (e) {}
+    return { id, title, src: SRC + `artworks/${id}/image.jpg`, alt: `/gallery2026/thumbs/m/${id}.webp`, th: `/gallery2026/thumbs/${id}.webp` };
   }));
-  $('picks').innerHTML = ART.map(a => `<div class="pick" data-id="${a.id}" onclick="MODE === 'color' ? openColoring('${a.id}') : openArt('${a.id}')"><img src="${a.src}" alt="" loading="lazy"></div>`).join('');
+  $('picks').innerHTML = ART.map(a => `<div class="pick" data-id="${a.id}" onclick="MODE === 'color' ? openColoring('${a.id}') : openArt('${a.id}')"><img src="${a.th}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${a.src}'"></div>`).join('');
   if (Q.get('color')) { MODE = 'color'; document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === 'color')); openColoring(want || todaysColoring()); return; }
   openArt(want && ART.find(a => a.id === want) ? want : (ART.find(a => a.id === '12') || ART[0]).id);
 }
@@ -1213,7 +1215,7 @@ function openArt(id) {
     setPath(mode === 'draw' && !st ? 'auto' : mode);
     if (Q.get('autoplay')) toggle();
   };
-  img.onerror = () => { $('meta').innerText = '그림을 불러오지 못했어요.'; };
+  img.onerror = () => { if (a.alt && img.src.indexOf(a.alt) < 0) { img.src = a.alt; return; } $('meta').innerText = '그림을 불러오지 못했어요.'; };   // 인터넷이 없으면 저장된 썸네일로
   img.src = a.src;
 }
 const pathKey = id => 'jjcm_path_' + id, strokeKey = id => 'jjcm_stroke_' + id, styleKey = id => 'jjcm_style_' + id;
@@ -1653,7 +1655,7 @@ async function clVideoFromSong() {
   const base = cur.a.base, log = clLogOf(base), done = $('art'), song = cur.song;
   // 밑그림(선 도안) 준비: 색칠 화면이 열려 있으면 그대로, 아니면 원본 그림에서 다시
   let LA = CL && CL.a && CL.a.id === base ? CL.LA : null;
-  if (!LA) { const src = (ART.find(a => a.id === base) || {}).src; const im = new Image(); im.crossOrigin = 'anonymous'; await new Promise(r => { im.onload = r; im.onerror = r; im.src = src; }); try { LA = lineArt(im, 640); } catch (e) {} }
+  if (!LA) { const src = (ART.find(a => a.id === base) || {}).src; const im = new Image(); im.crossOrigin = 'anonymous'; await new Promise(r => { im.onload = r; im.onerror = () => { const alt = (ART.find(a => a.id === base) || {}).alt; if (alt && im.src.indexOf(alt) < 0) im.src = alt; else r(); }; im.src = src; }); try { LA = lineArt(im, 640); } catch (e) {} }
   const bg = vidBg(done), { aw, ah, ax, ay } = vidBox(done), P = song.path, title = cur.a.title.replace(' · 내 색칠', '');
   // 칠한 순서대로 장면 만들기 (최대 60장)
   const frames = [], cv = document.createElement('canvas');
@@ -1762,5 +1764,6 @@ $('ruleTable').innerHTML = '<tr><th>색</th><th>탁한 색 (♭)</th><th>보통<
 
 loadList();
 </script>
+<script>/* 📶 인터넷 없이도 열리게: 이 게임을 휴대폰에 저장해 둬요 */ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>
